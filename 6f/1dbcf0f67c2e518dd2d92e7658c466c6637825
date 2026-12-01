@@ -1,0 +1,16 @@
+open-sse/executors/claude-web.ts
+  h_93c0dbb0c56a31 160,184
+tests/unit/claude-web-chat-organization.test.ts
+  h_93c0dbb0c56a31 6-7,19,37-44,46-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6f1dbcf0f67c2e518dd2d92e7658c466c6637825",
+  "prompts": {},
+  "humans": {
+    "h_93c0dbb0c56a31": {
+      "author": "rodrigoedu94 <rodrigoedu94@gmail.com>"
+    }
+  }
+}
