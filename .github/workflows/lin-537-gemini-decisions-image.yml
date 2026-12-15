@@ -1,0 +1,83 @@
+# LIN-537: tests and arm64 web image for v3.8.55 + upstream PR #20079 (native Gemini Decision 1).
+# Fork-only: the Oracle VM pulls this image until an upstream release ships #20079.
+name: LIN-537 Gemini Decisions image
+
+on:
+  push:
+    branches: [lin-537/gemini-decisions]
+  workflow_dispatch:
+
+concurrency:
+  group: lin-537-gemini-decisions-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GHCR_IMAGE: ghcr.io/rodrigoedu94/omniroute
+
+jobs:
+  verify:
+    if: github.repository == 'rodrigoedu94/OmniRoute'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          package-manager-cache: false
+          node-version: "24"
+      - uses: ./.github/actions/npm-ci-retry
+        with:
+          cache: "false"
+      - run: npm run typecheck:core
+      - name: Decisions unit tests
+        run: >-
+          node scripts/dev/with-env.mjs DISABLE_SQLITE_AUTO_BACKUP=true
+          node --max-old-space-size=8192 --import tsx/esm --import ./open-sse/utils/setupPolyfill.ts
+          --import ./tests/_setup/isolateDataDir.ts --test --test-force-exit
+          tests/unit/gemini-decisions.test.ts
+          tests/unit/gemini-decision-project-fallback.test.ts
+          tests/unit/decisions-route-18838.test.ts
+          tests/unit/hard-session-lease-bypass-inventory.test.ts
+
+  image:
+    needs: verify
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Same target and build args as upstream docker-publish.yml's arm64 web image.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          target: runner-web
+          platforms: linux/arm64
+          build-args: |
+            OMNIROUTE_USE_TURBOPACK=0
+            OMNIROUTE_BUILD_MEMORY_MB=12288
+          push: true
+          labels: org.opencontainers.image.source=https://github.com/rodrigoedu94/OmniRoute
+          tags: |
+            ${{ env.GHCR_IMAGE }}:3.8.55-gemini-decisions-web
+            ${{ env.GHCR_IMAGE }}:sha-${{ github.sha }}-web
+          cache-from: type=gha,scope=lin-537-web-arm64
+          cache-to: type=gha,scope=lin-537-web-arm64,mode=max,ignore-error=true
+      - name: Verify the image's Node runtime
+        run: >-
+          docker run --rm --pull always --platform linux/arm64 --entrypoint node -i
+          "${GHCR_IMAGE}:sha-${GITHUB_SHA}-web" --input-type=module < scripts/ci/check-docker-node-runtime.mjs
